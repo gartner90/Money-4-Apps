@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  @apply scroll-smooth;
+}
+
+body {
+  @apply bg-bg-base text-text-primary antialiased;
+  background-attachment: fixed;
+}
+
+a {
+  @apply text-brand-500 hover:text-brand-300 transition-colors;
+}
+
+button {
+  @apply transition-colors;
+}
+
+input,
+textarea,
+select {
+  @apply bg-bg-overlay text-text-primary placeholder-text-muted border border-surface-accent rounded;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-bg-overlay;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a0f0d;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1f3a32;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #047857;
+}

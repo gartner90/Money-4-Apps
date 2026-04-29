@@ -1,0 +1,221 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    BigInt     @id @default(autoincrement())
+  email                 String     @unique @db.VarChar(190)
+  fullName              String     @db.VarChar(120)
+  passwordHash          String     @db.VarChar(255)
+  referredByUserId      BigInt?
+  referredBy            User?      @relation("Referrals", fields: [referredByUserId], references: [id])
+  referrals             User[]     @relation("Referrals")
+  isAdmin               Boolean    @default(false)
+  emailVerifiedAt       DateTime?
+  status                String     @default("pending_email") @db.VarChar(30)
+  banReason             String?    @db.VarChar(500)
+  totalPaidUsd          Decimal    @default(0) @db.Decimal(12, 2)
+  totalPaidPoints       BigInt     @default(0)
+  twoFactorSecret       String?    @db.VarChar(64)
+  twoFactorEnabled      Boolean    @default(false)
+  lastLoginIp           Bytes?     @db.VarBinary(16)
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  emailVerifications    EmailVerification[]
+  passwordResets        PasswordReset[]
+  appUserProgress       AppUserProgress[]
+  pointTransactions     PointTransaction[]
+  dailyStreaks          DailyStreak[]
+  weeklySettlements     WeeklySettlement[]
+  withdrawalRequests    WithdrawalRequest[]
+  notifications         Notification[]
+  supportTickets        SupportTicket[]
+
+  @@index([email])
+  @@index([referredByUserId])
+}
+
+model EmailVerification {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique @db.VarChar(120)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+}
+
+model PasswordReset {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique @db.VarChar(120)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model LoginAttempt {
+  id        BigInt   @id @default(autoincrement())
+  email     String?  @db.VarChar(190)
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+}
+
+model App {
+  id                  BigInt   @id @default(autoincrement())
+  name                String   @db.VarChar(120)
+  description         String?  @db.Text
+  imageUrl            String?  @db.VarChar(500)
+  urlAndroid          String?  @db.VarChar(500)
+  urlApple            String?  @db.VarChar(500)
+  packageNameAndroid  String?  @db.VarChar(190)
+  bundleIdIos         String?  @db.VarChar(190)
+  appleTeamId         String?  @db.VarChar(20)
+  isActive            Boolean  @default(true)
+  apiKey              String?  @db.VarChar(255)
+  apiKeyHash          String?  @db.VarChar(255)
+  apiKeyPrefix        String?  @db.VarChar(12)
+  sortOrder           Int      @default(0)
+  pointsMin           Int      @default(10)
+  pointsMax           Int      @default(50)
+  cooldownHours       Int      @default(24)
+  createdAt           DateTime @default(now())
+
+  userProgress        AppUserProgress[]
+  pointTransactions   PointTransaction[]
+
+  @@index([id])
+  @@index([sortOrder])
+}
+
+model AppUserProgress {
+  id            BigInt   @id @default(autoincrement())
+  userId        BigInt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appId         BigInt
+  app           App      @relation(fields: [appId], references: [id], onDelete: Cascade)
+  pointsEarned  Int      @default(0)
+  lastResetAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, appId])
+  @@index([userId, updatedAt])
+}
+
+model PointTransaction {
+  id                  BigInt   @id @default(autoincrement())
+  userId              BigInt
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appId               BigInt?
+  app                 App?     @relation(fields: [appId], references: [id])
+  amount              Int
+  status              String   @db.VarChar(30)
+  kind                String   @db.VarChar(30)
+  sourceTransactionId BigInt?
+  externalRef         String?  @db.VarChar(120)
+  withdrawalRequestId BigInt?
+  weekStart           DateTime @db.Date
+  deviceCertified     Boolean  @default(true)
+  reviewReason        String?  @db.VarChar(120)
+  createdAt           DateTime @default(now())
+  statusChangedAt     DateTime?
+
+  @@unique([appId, externalRef])
+  @@index([userId, status])
+  @@index([weekStart, userId])
+}
+
+model DailyStreak {
+  id            BigInt   @id @default(autoincrement())
+  userId        BigInt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date          DateTime @db.Date
+  pointsEarned  Int      @default(0)
+  met           Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, date])
+}
+
+model WeeklySettlement {
+  id              BigInt   @id @default(autoincrement())
+  userId          BigInt
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart       DateTime @db.Date
+  daysMet         Int
+  streakComplete  Boolean
+  pointsSettled   Int      @default(0)
+  pointsLost      Int      @default(0)
+  commissionsL1   Int      @default(0)
+  commissionsL2   Int      @default(0)
+  prizePosition   Int?
+  prizePoints     Int      @default(0)
+  processedAt     DateTime
+
+  @@unique([userId, weekStart])
+}
+
+model WithdrawalRequest {
+  id                    BigInt   @id @default(autoincrement())
+  userId                BigInt
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountPoints          Int
+  amountUsd             Decimal  @db.Decimal(10, 2)
+  pointValueUsdAtRequest Decimal @db.Decimal(10, 6)
+  payoutValue           String   @db.VarChar(255)
+  status                String   @default("pending") @db.VarChar(30)
+  rejectReason          String?  @db.VarChar(500)
+  processedBy           BigInt?
+  processedAt           DateTime?
+  createdAt             DateTime @default(now())
+
+  @@index([userId, status])
+}
+
+model Setting {
+  key       String   @id @db.VarChar(64)
+  value     String?  @db.Text
+  updatedAt DateTime @updatedAt
+  updatedBy BigInt?
+}
+
+model Notification {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   @db.VarChar(60)
+  title     String?  @db.VarChar(160)
+  body      String?  @db.Text
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+}
+
+model SupportTicket {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String   @db.VarChar(190)
+  subject   String   @db.VarChar(200)
+  body      String   @db.Text
+  status    String   @default("open") @db.VarChar(30)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
