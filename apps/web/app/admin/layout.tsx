@@ -1,17 +1,23 @@
 'use client';
 
 import { useAuth } from '@/lib/auth';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Home, Users, Smartphone, Settings, Trophy, Wallet, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
+import { axiosInstance } from '@/lib/axios';
+import { Home, Users, Smartphone, Settings, Trophy, Wallet, CreditCard, MessageSquare, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mounted, setMounted] = useState(false);
+  const [openTickets, setOpenTickets] = useState(0);
+  const [pendingWithdrawals, setPendingWithdrawals] = useState(0);
+
+  const isActive = (href: string) => pathname === href;
 
   useEffect(() => {
     setMounted(true);
@@ -27,11 +33,28 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [sidebarOpen, mounted]);
 
+  const fetchBadges = () => {
+    axiosInstance.get<{ pagination: { total: number } }>('/api/v1/admin/support', { params: { status: 'open', limit: 1 } })
+      .then((r) => setOpenTickets(r.data.pagination.total))
+      .catch(() => {});
+    axiosInstance.get<{ pagination: { total: number } }>('/api/v1/admin/withdrawals', { params: { status: 'pending', limit: 1 } })
+      .then((r) => setPendingWithdrawals(r.data.pagination.total))
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (!isLoading && (!isAuthenticated || !user?.isAdmin)) {
       router.push('/login');
     }
+    if (!isLoading && isAuthenticated && user?.isAdmin) {
+      fetchBadges();
+    }
   }, [isAuthenticated, isLoading, user, router]);
+
+  useEffect(() => {
+    window.addEventListener('admin:badge-refresh', fetchBadges);
+    return () => window.removeEventListener('admin:badge-refresh', fetchBadges);
+  }, []);
 
   if (isLoading) {
     return (
@@ -52,9 +75,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: '/admin', label: 'Dashboard', icon: Home },
     { href: '/admin/users', label: 'Users', icon: Users },
     { href: '/admin/apps', label: 'Apps', icon: Smartphone },
-    { href: '/admin/settings', label: 'Settings', icon: Settings },
     { href: '/admin/prizes', label: 'Prizes', icon: Trophy },
-    { href: '/admin/withdrawals', label: 'Withdrawals', icon: Wallet },
+    { href: '/admin/withdrawals', label: 'Withdrawals', icon: Wallet, badge: pendingWithdrawals || undefined },
+    { href: '/admin/withdrawal-methods', label: 'Payout Methods', icon: CreditCard },
+    { href: '/admin/support', label: 'Support', icon: MessageSquare, badge: openTickets || undefined },
+    { href: '/admin/settings', label: 'Settings', icon: Settings },
     { href: '#logout', label: 'Logout', icon: LogOut, onClick: logout },
   ];
 
@@ -72,6 +97,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
 
         <nav className="px-3 space-y-2">
+          {sidebarOpen && (
+            <p className="px-4 pt-2 pb-1 text-xs font-bold text-text-muted uppercase tracking-widest">Admin</p>
+          )}
           {menuItems.map((item) => {
             const IconComponent = item.icon;
             if (item.onClick) {
@@ -88,9 +116,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             }
             return (
               <Link key={item.href} href={item.href}>
-                <div className="flex items-center gap-4 px-4 py-3 rounded-lg hover:bg-bg-base text-text-secondary hover:text-brand-500 transition-all group">
+                <div
+                  className={`relative flex items-center gap-4 px-4 py-3 rounded-lg transition-all group ${isActive(item.href) ? 'text-white' : 'text-text-secondary hover:bg-bg-base hover:text-brand-500'}`}
+                  style={isActive(item.href) ? { backgroundColor: '#606060' } : undefined}
+                >
                   <IconComponent size={20} />
-                  {sidebarOpen && <span className="text-sm font-semibold">{item.label}</span>}
+                  {sidebarOpen && (
+                    <>
+                      <span className="text-sm font-semibold flex-1">{item.label}</span>
+                      {item.badge && (
+                        <span className="min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-xs font-bold">
+                          {item.badge > 99 ? '99+' : item.badge}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {!sidebarOpen && item.badge && (
+                    <span className="absolute left-9 top-2 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  )}
                 </div>
               </Link>
             );

@@ -22,7 +22,7 @@ export default function AlertModal({
   const getBgColor = () => {
     switch (type) {
       case 'success':
-        return 'bg-green-900 bg-opacity-20 border-green-700';
+        return 'bg-green-900 border-green-700';
       case 'error':
         return 'bg-red-900 bg-opacity-20 border-red-700';
       default:

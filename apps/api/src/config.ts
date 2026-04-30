@@ -9,7 +9,7 @@ export const config = {
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET!,
     refreshSecret: process.env.JWT_REFRESH_SECRET!,
-    accessExpiresIn: '15m',
+    accessExpiresIn: '30d',
     refreshExpiresIn: '30d',
   },
   email: {

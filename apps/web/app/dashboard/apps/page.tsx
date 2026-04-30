@@ -24,6 +24,7 @@ const getImageUrl = (imageUrl: string | undefined) => {
 
 interface AppProgress {
   pointsEarned: number;
+  pointsLimit: number;
   pointsMin: number;
   pointsMax: number;
   cooldownHours: number;
@@ -39,21 +40,10 @@ export default function AppsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [earning, setEarning] = useState<Set<string>>(new Set());
-  const [dailyStreakMin, setDailyStreakMin] = useState(20);
 
   useEffect(() => {
-    fetchSettings();
     fetchApps();
   }, []);
-
-  const fetchSettings = async () => {
-    try {
-      const response = await axiosInstance.get('/api/v1/admin/settings');
-      setDailyStreakMin(response.data.dailyStreakMin || 20);
-    } catch (err) {
-      console.error('Error loading settings:', err);
-    }
-  };
 
   const fetchApps = async () => {
     try {
@@ -108,9 +98,26 @@ export default function AppsPage() {
     <div>
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-text-primary mb-2">Available Apps</h1>
-          <p className="text-text-secondary">Earn points by using these applications</p>
+        <div className="mb-8 flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-text-primary mb-2">Available Apps</h1>
+            <p className="text-text-secondary">Earn points by downloading and using these apps</p>
+          </div>
+          <button
+            onClick={fetchApps}
+            disabled={loading}
+            className="p-2 bg-bg-elevated border border-surface-accent rounded-lg text-text-secondary hover:text-brand-500 hover:border-brand-500 transition-colors disabled:opacity-50"
+            title="Refresh"
+          >
+            <svg
+              className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
         </div>
 
         {/* Error */}
@@ -133,7 +140,7 @@ export default function AppsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {apps.map((app) => (
+            {apps.map((app, index) => (
               <div
                 key={app.id}
                 className="bg-bg-elevated rounded-lg border border-surface-accent overflow-hidden hover:border-brand-500 transition-all group"
@@ -146,6 +153,7 @@ export default function AppsPage() {
                         alt={app.name}
                         fill
                         unoptimized
+                        priority={index === 0}
                         className="object-contain group-hover:scale-110 transition-transform"
                       />
                     </div>
@@ -173,22 +181,22 @@ export default function AppsPage() {
                             fill="none"
                             stroke="currentColor"
                             strokeWidth="4"
-                            strokeDasharray={`${45 * 2 * Math.PI * Math.min(1, appProgress[app.id].pointsEarned / dailyStreakMin)} ${45 * 2 * Math.PI}`}
+                            strokeDasharray={`${45 * 2 * Math.PI * Math.min(1, appProgress[app.id].pointsEarned / appProgress[app.id].pointsLimit)} ${45 * 2 * Math.PI}`}
                             className="text-brand-500 transition-all"
                           />
                         </svg>
                         <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-text-primary">
-                          {Math.min(100, Math.round((appProgress[app.id].pointsEarned / dailyStreakMin) * 100))}%
+                          {Math.min(100, Math.round((appProgress[app.id].pointsEarned / appProgress[app.id].pointsLimit) * 100))}%
                         </div>
                       </div>
                       <div>
-                        <p className="text-xs text-text-secondary">Puntos ganados</p>
+                        <p className="text-xs text-text-secondary">Points earned</p>
                         <p className="text-sm font-semibold text-text-primary">
-                          {appProgress[app.id].pointsEarned} / {dailyStreakMin}
+                          {appProgress[app.id].pointsEarned} / {appProgress[app.id].pointsLimit}
                         </p>
                         {!appProgress[app.id].canEarnMore && (
                           <p className="text-xs text-text-muted">
-                            En {appProgress[app.id].nextResetIn}h
+                            Resets in {appProgress[app.id].nextResetIn}h
                           </p>
                         )}
                       </div>

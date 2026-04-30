@@ -62,11 +62,10 @@ export class WithdrawalService {
     }
 
     // Verify method exists
-    const method = await prisma.withdrawalMethod.findUnique({
-      where: { id: methodId },
-    });
-
-    if (!method || !method.isActive) {
+    const methods = await prisma.$queryRaw<{ id: number }[]>`
+      SELECT id FROM WithdrawalMethod WHERE id = ${methodId} AND isActive = true LIMIT 1
+    `;
+    if (methods.length === 0) {
       throw {
         status: 404,
         message: 'Withdrawal method not found',
@@ -104,7 +103,6 @@ export class WithdrawalService {
     const [withdrawals, total] = await Promise.all([
       prisma.withdrawalRequest.findMany({
         where,
-        include: { method: true },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -174,7 +172,7 @@ export class WithdrawalService {
       where: { id: withdrawalId },
       data: {
         status: 'approved',
-        processedBy: approvedBy,
+        processedBy: BigInt(approvedBy),
         processedAt: now,
       },
     });
@@ -216,7 +214,7 @@ export class WithdrawalService {
       data: {
         status: 'rejected',
         rejectReason: reason,
-        processedBy: rejectedBy,
+        processedBy: BigInt(rejectedBy),
         processedAt: new Date(),
       },
     });
@@ -228,9 +226,9 @@ export class WithdrawalService {
 
   // Get withdrawal methods
   async getMethods() {
-    return prisma.withdrawalMethod.findMany({
-      where: { isActive: true },
-    });
+    return prisma.$queryRaw<{ id: number; name: string; label: string | null; isActive: boolean }[]>`
+      SELECT id, name, label, isActive FROM WithdrawalMethod WHERE isActive = true ORDER BY id ASC
+    `;
   }
 
   // Private helpers

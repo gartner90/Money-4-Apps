@@ -47,7 +47,14 @@ router.get(
       status,
     });
 
-    res.status(200).json(result);
+    const withdrawals = result.withdrawals.map((w: any) => ({
+      ...w,
+      id: w.id.toString(),
+      userId: w.userId.toString(),
+      processedBy: w.processedBy ? w.processedBy.toString() : null,
+    }));
+
+    res.status(200).json({ ...result, withdrawals });
   })
 );
 

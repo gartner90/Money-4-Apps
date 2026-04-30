@@ -9,6 +9,8 @@ import pointsRoutes from './routes/points';
 import withdrawalsRoutes from './routes/withdrawals';
 import appsRoutes from './routes/apps';
 import adminRoutes from './routes/admin';
+import referralsRoutes from './routes/referrals';
+import supportRoutes from './routes/support';
 import { jobsService } from './services/jobsService';
 
 const app = express();
@@ -38,6 +40,8 @@ app.use('/api/v1/points', pointsRoutes);
 app.use('/api/v1/withdrawals', withdrawalsRoutes);
 app.use('/api/v1/apps', appsRoutes);
 app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/referrals', referralsRoutes);
+app.use('/api/v1/support', supportRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response) => {

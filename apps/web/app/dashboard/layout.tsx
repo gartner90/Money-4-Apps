@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Home, TrendingUp, Wallet, Smartphone, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Home, TrendingUp, Wallet, Smartphone, Users, MessageSquare, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
@@ -39,6 +39,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { href: '/dashboard/apps', label: 'Apps', icon: Smartphone },
     { href: '/dashboard/points', label: 'My Points', icon: TrendingUp },
     { href: '/dashboard/withdrawals', label: 'Withdrawals', icon: Wallet },
+    { href: '/dashboard/referrals', label: 'Referrals', icon: Users },
+    ...(!user?.isAdmin ? [{ href: '/dashboard/support', label: 'Support', icon: MessageSquare }] : []),
     { href: '#logout', label: 'Logout', icon: LogOut, onClick: logout },
   ];
 
@@ -113,7 +115,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           <div className="flex items-center gap-4">
             <div className="text-right">
-              <p className="text-sm font-semibold text-text-primary">{user?.fullName}</p>
+              <p className="text-sm font-semibold text-text-primary">
+                {user?.fullName}
+                <span className="ml-2 text-xs font-normal text-text-muted">#{user?.id}</span>
+              </p>
               <p className="text-xs text-text-secondary">{user?.email}</p>
             </div>
           </div>

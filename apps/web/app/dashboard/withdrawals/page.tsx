@@ -8,7 +8,7 @@ import { axiosInstance } from '@/lib/axios';
 interface WithdrawalMethod {
   id: number;
   name: string;
-  description?: string;
+  label: string | null;
 }
 
 interface WithdrawalRequest {
@@ -53,6 +53,7 @@ export default function WithdrawalsPage() {
   const [formData, setFormData] = useState({
     methodId: '',
     amountPoints: '',
+    payoutValue: '',
   });
 
   useEffect(() => {
@@ -84,7 +85,10 @@ export default function WithdrawalsPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!formData.methodId || !formData.amountPoints) {
+    const selectedMethod = methods.find((m) => m.id === parseInt(formData.methodId));
+    const needsPayoutValue = selectedMethod?.label;
+
+    if (!formData.methodId || !formData.amountPoints || (needsPayoutValue && !formData.payoutValue.trim())) {
       setError('Please fill in all fields');
       return;
     }
@@ -103,16 +107,15 @@ export default function WithdrawalsPage() {
 
     try {
       setSubmitting(true);
-      const payoutValue = balance.earnedUsd * (amountPoints / balance.earned);
 
       await axiosInstance.post('/api/v1/withdrawals', {
         methodId: parseInt(formData.methodId),
         amountPoints,
-        payoutValue: payoutValue.toFixed(2),
+        payoutValue: formData.payoutValue.trim(),
       });
 
       setSuccess('Withdrawal request created successfully!');
-      setFormData({ methodId: '', amountPoints: '' });
+      setFormData({ methodId: '', amountPoints: '', payoutValue: '' });
       setShowModal(false);
 
       // Refetch
@@ -190,7 +193,7 @@ export default function WithdrawalsPage() {
                 <label className="block text-sm font-semibold text-text-primary mb-2">Withdrawal Method</label>
                 <select
                   value={formData.methodId}
-                  onChange={(e) => setFormData({ ...formData, methodId: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, methodId: e.target.value, payoutValue: '' })}
                   className="w-full bg-bg-base border border-surface-accent rounded px-3 py-2 text-text-primary"
                 >
                   <option value="">Select a method...</option>
@@ -201,6 +204,23 @@ export default function WithdrawalsPage() {
                   ))}
                 </select>
               </div>
+
+              {(() => {
+                const selected = methods.find((m) => m.id === parseInt(formData.methodId));
+                if (!selected?.label) return null;
+                return (
+                  <div>
+                    <label className="block text-sm font-semibold text-text-primary mb-2">{selected.label}</label>
+                    <input
+                      type="text"
+                      value={formData.payoutValue}
+                      onChange={(e) => setFormData({ ...formData, payoutValue: e.target.value })}
+                      placeholder={selected.label}
+                      className="w-full bg-bg-base border border-surface-accent rounded px-3 py-2 text-text-primary placeholder-text-muted"
+                    />
+                  </div>
+                );
+              })()}
 
               <div>
                 <label className="block text-sm font-semibold text-text-primary mb-2">Amount (Points)</label>
@@ -232,7 +252,7 @@ export default function WithdrawalsPage() {
                   type="button"
                   onClick={() => {
                     setShowModal(false);
-                    setFormData({ methodId: '', amountPoints: '' });
+                    setFormData({ methodId: '', amountPoints: '', payoutValue: '' });
                     setError(null);
                   }}
                 >
@@ -280,7 +300,7 @@ export default function WithdrawalsPage() {
                       <td className="px-6 py-4 text-sm font-semibold text-text-primary">
                         {wr.amountPoints.toLocaleString()} pts
                       </td>
-                      <td className="px-6 py-4 text-sm text-text-primary">${wr.amountUsd.toFixed(2)}</td>
+                      <td className="px-6 py-4 text-sm text-text-primary">${parseFloat(String(wr.amountUsd)).toFixed(2)}</td>
                       <td className="px-6 py-4">
                         <span className={`px-3 py-1 rounded text-sm font-semibold capitalize ${getStatusColor(wr.status)}`}>
                           {wr.status}

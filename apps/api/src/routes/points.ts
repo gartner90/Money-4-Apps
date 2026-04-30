@@ -33,7 +33,16 @@ router.get(
       kind,
     });
 
-    res.status(200).json(result);
+    const transactions = result.transactions.map((t: any) => ({
+      ...t,
+      id: t.id.toString(),
+      userId: t.userId.toString(),
+      appId: t.appId ? t.appId.toString() : null,
+      sourceTransactionId: t.sourceTransactionId ? t.sourceTransactionId.toString() : null,
+      withdrawalRequestId: t.withdrawalRequestId ? t.withdrawalRequestId.toString() : null,
+    }));
+
+    res.status(200).json({ ...result, transactions });
   })
 );
 

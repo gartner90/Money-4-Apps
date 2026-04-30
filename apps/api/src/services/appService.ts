@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { settingsService } from './settingsService';
 
 const prisma = new PrismaClient();
 
@@ -23,19 +24,23 @@ export class AppService {
     const hoursSinceReset = (now.getTime() - lastReset.getTime()) / (1000 * 60 * 60);
     const canEarnMore = hoursSinceReset >= app.cooldownHours;
 
-    // Sum all PointTransactions for this user + app
+    // Sum points in the current cooldown period (pending + earned)
     const pointsResult = await prisma.pointTransaction.aggregate({
       where: {
         userId,
         appId,
-        status: 'earned',
+        status: { in: ['pending', 'earned'] },
+        createdAt: { gte: lastReset },
       },
       _sum: { amount: true },
     });
-    const pointsEarned = pointsResult._sum.amount || 0;
+    const pointsEarned = canEarnMore ? 0 : (pointsResult._sum.amount || 0);
+
+    const settings = await settingsService.getAll();
 
     return {
       pointsEarned,
+      pointsLimit: settings.pointsPerApp,
       pointsMin: app.pointsMin,
       pointsMax: app.pointsMax,
       cooldownHours: app.cooldownHours,
@@ -117,14 +122,58 @@ export class AppService {
       throw { status: 404, message: 'App not found', code: 'APP_NOT_FOUND' };
     }
 
-    const points = 1;
+    // Get point limits from settings
+    const settings = await settingsService.getAll();
+    const pointsPerApp = settings.pointsPerApp;
+    const cooldownHoursPerApp = settings.cooldownHoursPerApp;
+
+    // Get or initialize the period tracking via AppUserProgress
+    const progress = await prisma.appUserProgress.findUnique({
+      where: { userId_appId: { userId, appId: app.id } },
+    });
+
+    const now = new Date();
+    const lastReset = progress?.lastResetAt || new Date(0);
+    const hoursSinceReset = (now.getTime() - lastReset.getTime()) / (1000 * 60 * 60);
+    const cooldownExpired = hoursSinceReset >= cooldownHoursPerApp;
+
+    // If cooldown expired, reset the period
+    if (cooldownExpired) {
+      await prisma.appUserProgress.upsert({
+        where: { userId_appId: { userId, appId: app.id } },
+        create: { userId, appId: app.id, pointsEarned: 0, lastResetAt: now },
+        update: { pointsEarned: 0, lastResetAt: now },
+      });
+    }
+
+    // Sum points earned in the current period
+    const periodStart = cooldownExpired ? now : lastReset;
+    const periodResult = await prisma.pointTransaction.aggregate({
+      where: {
+        userId,
+        appId: app.id,
+        createdAt: { gte: periodStart },
+        status: { in: ['pending', 'earned'] },
+      },
+      _sum: { amount: true },
+    });
+    const pointsInPeriod = periodResult._sum.amount || 0;
+
+    if (pointsInPeriod >= pointsPerApp) {
+      const hoursRemaining = Math.ceil(cooldownHoursPerApp - hoursSinceReset);
+      throw {
+        status: 429,
+        message: `Point limit reached for this app. Resets in ${hoursRemaining} hours`,
+        code: 'POINTS_LIMIT_REACHED',
+      };
+    }
 
     await prisma.pointTransaction.create({
       data: {
         userId,
         appId: app.id,
-        amount: points,
-        status: 'earned',
+        amount: 1,
+        status: 'pending',
         kind: 'app_reward',
         weekStart: new Date(new Date().setHours(0, 0, 0, 0)),
       },
@@ -132,7 +181,9 @@ export class AppService {
 
     return {
       success: true,
-      pointsEarned: points,
+      pointsEarned: 1,
+      pointsInPeriod: pointsInPeriod + 1,
+      pointsLimit: pointsPerApp,
       appId: app.id.toString(),
     };
   }

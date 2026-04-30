@@ -31,12 +31,15 @@ export class PointService {
 
     const valueUsd = parseFloat(pointValue?.value || '0.01');
 
+    const todayPoints = await this.getTodayPoints(userId);
+
     return {
       pending: balance.pending,
       earned: balance.earned,
       lost: balance.lost,
       paid: balance.paid,
       earnedUsd: balance.earned * valueUsd,
+      todayPoints,
     };
   }
 
@@ -174,20 +177,32 @@ export class PointService {
         },
       });
 
-      // If streak broken, mark pending points as lost
+      // If streak broken, apply 100-point penalty
       if (!met) {
         const weekStart = this.getWeekStart(yesterday);
 
+        await prisma.pointTransaction.create({
+          data: {
+            userId: user.id,
+            amount: -100,
+            status: 'lost',
+            kind: 'streak_penalty',
+            weekStart,
+          },
+        });
+
+        // Mark today's pending points as lost (no commissions for this day)
         await prisma.pointTransaction.updateMany({
           where: {
             userId: user.id,
             status: 'pending',
-            weekStart,
+            createdAt: {
+              gte: yesterday,
+              lt: new Date(yesterday.getTime() + 24 * 60 * 60 * 1000),
+            },
           },
           data: { status: 'lost', statusChangedAt: new Date() },
         });
-
-        // TODO: Send notification about broken streak
       }
     }
 

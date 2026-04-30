@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import AlertModal from '@/components/AlertModal';
 import Button from '@/components/Button';
 import ConfirmModal from '@/components/ConfirmModal';
 import { axiosInstance } from '@/lib/axios';
@@ -25,6 +26,7 @@ interface PreviewResponse {
 export default function PrizesPage() {
   const [prizes, setPrizes] = useState<Prize[]>([]);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [pointValueUsd, setPointValueUsd] = useState<number>(0.01);
   const [loading, setLoading] = useState(true);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,9 @@ export default function PrizesPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [prizeToDelete, setPrizeToDelete] = useState<number | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [editingPosition, setEditingPosition] = useState<number | null>(null);
+  const [editPoints, setEditPoints] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
   const [alert, setAlert] = useState<{ isOpen: boolean; title: string; message: string; type: 'success' | 'error' | 'info' }>({
     isOpen: false,
     title: '',
@@ -43,6 +48,9 @@ export default function PrizesPage() {
   useEffect(() => {
     fetchPrizes();
     fetchPreview();
+    axiosInstance.get<{ pointValueUsd: number }>('/api/v1/admin/settings').then((r) => {
+      if (r.data.pointValueUsd) setPointValueUsd(Number(r.data.pointValueUsd));
+    }).catch(() => {});
   }, []);
 
   const fetchPrizes = async () => {
@@ -94,6 +102,29 @@ export default function PrizesPage() {
       setAlert({ isOpen: true, title: 'Error', message: err.response?.data?.message || 'Failed to create prize', type: 'error' });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleEdit = (prize: Prize) => {
+    setEditingPosition(prize.position);
+    setEditPoints(prize.pointsAwarded.toString());
+  };
+
+  const handleSaveEdit = async (position: number) => {
+    if (!editPoints || parseInt(editPoints) < 1) return;
+    try {
+      setEditSaving(true);
+      await axiosInstance.post('/api/v1/admin/prizes', {
+        position,
+        pointsAwarded: parseInt(editPoints),
+      });
+      setEditingPosition(null);
+      fetchPrizes();
+      fetchPreview();
+    } catch (err: any) {
+      setAlert({ isOpen: true, title: 'Error', message: err.response?.data?.message || 'Failed to update prize', type: 'error' });
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -209,18 +240,54 @@ export default function PrizesPage() {
             <div className="space-y-2">
               {prizes.map((prize) => (
                 <div key={prize.position} className="flex items-center justify-between p-3 bg-bg-base rounded border border-surface-accent">
-                  <div>
-                    <p className="font-semibold text-text-primary">
-                      🏅 Position {prize.position}
-                    </p>
-                    <p className="text-sm text-text-secondary">{prize.pointsAwarded.toLocaleString()} points</p>
-                  </div>
-                  <button
-                    onClick={() => handleDelete(prize.position)}
-                    className="text-red-500 hover:text-red-400 text-sm font-semibold"
-                  >
-                    Delete
-                  </button>
+                  <p className="font-semibold text-text-primary">
+                    🏅 Position {prize.position}
+                  </p>
+                  {editingPosition === prize.position ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="1"
+                        value={editPoints}
+                        onChange={(e) => setEditPoints(e.target.value)}
+                        className="w-24 bg-bg-elevated border border-brand-500 rounded px-2 py-1 text-text-primary text-sm"
+                        autoFocus
+                      />
+                      <span className="text-text-muted text-xs">pts</span>
+                      <button
+                        onClick={() => handleSaveEdit(prize.position)}
+                        disabled={editSaving}
+                        className="text-xs font-semibold text-emerald-500 hover:text-emerald-400 disabled:opacity-50"
+                      >
+                        {editSaving ? 'Saving…' : 'Save'}
+                      </button>
+                      <button
+                        onClick={() => setEditingPosition(null)}
+                        className="text-xs font-semibold text-text-muted hover:text-text-secondary"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm text-text-secondary">
+                        {prize.pointsAwarded.toLocaleString()} pts
+                        <span className="ml-1 text-emerald-400">(${(prize.pointsAwarded * pointValueUsd).toFixed(2)})</span>
+                      </span>
+                      <button
+                        onClick={() => handleEdit(prize)}
+                        className="text-xs font-semibold text-brand-400 hover:text-brand-300"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDelete(prize.position)}
+                        className="text-xs font-semibold text-red-500 hover:text-red-400"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -229,35 +296,37 @@ export default function PrizesPage() {
       </div>
 
       {/* Weekly Preview */}
-      {!previewLoading && preview && (
-        <div className="bg-bg-elevated rounded-lg p-6 border border-surface-accent">
-          <h2 className="text-xl font-bold text-text-primary mb-4">This Week's Preview</h2>
-          <p className="text-text-secondary text-sm mb-4">If the week ended today, these would be the prizes awarded:</p>
+      <div className="bg-bg-elevated rounded-lg p-6 border border-surface-accent">
+        <h2 className="text-xl font-bold text-text-primary mb-4">This Week's Preview</h2>
+        <p className="text-text-secondary text-sm mb-4">If the week ended today, these would be the prizes awarded:</p>
 
-          {preview.prizes.length === 0 ? (
-            <p className="text-text-secondary text-sm">No top performers yet this week</p>
-          ) : (
-            <div className="space-y-2">
-              {preview.prizes.map((prize) => (
-                <div key={prize.position} className="flex items-center justify-between p-4 bg-bg-base rounded border border-surface-accent">
-                  <div>
-                    <p className="font-semibold text-text-primary">
-                      {prize.position === 1 ? '🥇' : prize.position === 2 ? '🥈' : prize.position === 3 ? '🥉' : '🏅'} Position{' '}
-                      {prize.position} | User {prize.userId}
-                    </p>
-                    <p className="text-xs text-text-secondary">Earned {prize.earnedPoints.toLocaleString()} points</p>
-                  </div>
-                  <p className="font-bold text-brand-500">{prize.prizePoints.toLocaleString()} pts</p>
+        {previewLoading ? (
+          <div className="text-center py-4">
+            <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-brand-500"></div>
+          </div>
+        ) : !preview || preview.prizes.length === 0 ? (
+          <p className="text-text-secondary text-sm">No top performers yet this week</p>
+        ) : (
+          <div className="space-y-2">
+            {preview.prizes.map((prize) => (
+              <div key={prize.position} className="flex items-center justify-between p-4 bg-bg-base rounded border border-surface-accent">
+                <div>
+                  <p className="font-semibold text-text-primary">
+                    {prize.position === 1 ? '🥇' : prize.position === 2 ? '🥈' : prize.position === 3 ? '🥉' : '🏅'} Position{' '}
+                    {prize.position} | User {prize.userId}
+                  </p>
+                  <p className="text-xs text-text-secondary">Earned {prize.earnedPoints.toLocaleString()} points</p>
                 </div>
-              ))}
-
-              <div className="mt-4 p-4 bg-gradient-to-r from-brand-500 to-brand-600 rounded border border-brand-700 text-white">
-                <p className="font-bold">Total Weekly Prize Pool: {preview.total.toLocaleString()} points</p>
+                <p className="font-bold text-brand-500">{prize.prizePoints.toLocaleString()} pts</p>
               </div>
+            ))}
+
+            <div className="mt-4 p-4 bg-gradient-to-r from-brand-500 to-brand-600 rounded border border-brand-700 text-white">
+              <p className="font-bold">Total Weekly Prize Pool: {preview.total.toLocaleString()} points</p>
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {/* Info Box */}
       <div className="bg-blue-900 bg-opacity-20 border border-blue-700 rounded-lg p-6">

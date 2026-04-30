@@ -69,6 +69,7 @@ export default function WithdrawalsPage() {
     try {
       await axiosInstance.post(`/api/v1/admin/withdrawals/${withdrawalId}/approve`);
       setWithdrawals(withdrawals.map((w) => (w.id === withdrawalId ? { ...w, status: 'approved' } : w)));
+      window.dispatchEvent(new CustomEvent('admin:badge-refresh'));
       setAlert({ isOpen: true, title: 'Success', message: 'Withdrawal approved successfully', type: 'success' });
     } catch (err: any) {
       setAlert({ isOpen: true, title: 'Error', message: err.response?.data?.message || 'Failed to approve withdrawal', type: 'error' });
@@ -88,6 +89,7 @@ export default function WithdrawalsPage() {
       setWithdrawals(withdrawals.map((w) => (w.id === withdrawalId ? { ...w, status: 'rejected' } : w)));
       setSelectedId(null);
       setRejectReason('');
+      window.dispatchEvent(new CustomEvent('admin:badge-refresh'));
       setAlert({ isOpen: true, title: 'Success', message: 'Withdrawal rejected successfully', type: 'success' });
     } catch (err: any) {
       setAlert({ isOpen: true, title: 'Error', message: err.response?.data?.message || 'Failed to reject withdrawal', type: 'error' });
@@ -193,7 +195,7 @@ export default function WithdrawalsPage() {
                       <div className="text-xs text-text-secondary">{wr.user?.email}</div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="text-sm font-semibold text-text-primary">${wr.amountUsd.toFixed(2)}</div>
+                      <div className="text-sm font-semibold text-text-primary">${parseFloat(wr.amountUsd).toFixed(2)}</div>
                       <div className="text-xs text-text-secondary">{wr.amountPoints.toLocaleString()} pts</div>
                     </td>
                     <td className="px-6 py-4 text-sm text-text-secondary">{wr.method?.name || '—'}</td>

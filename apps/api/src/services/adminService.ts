@@ -61,6 +61,7 @@ export class AdminService {
           createdAt: true,
           totalPaidUsd: true,
           totalPaidPoints: true,
+          referredByUserId: true,
         },
         skip,
         take: limit,
@@ -275,7 +276,6 @@ export class AdminService {
         where,
         include: {
           user: { select: { id: true, email: true, fullName: true } },
-          method: true,
         },
         orderBy: { createdAt: 'desc' },
         skip,

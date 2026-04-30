@@ -40,7 +40,10 @@
       "Bash(npx ts-node *)",
       "Bash(npx tsc *)",
       "Bash(node migrate-api-keys.js)",
-      "Bash(node -e ' *)"
+      "Bash(node -e ' *)",
+      "Bash(node --input-type=module -e ' *)",
+      "Bash(node seed-demo.js)",
+      "Bash(npx prisma *)"
     ]
   }
 }

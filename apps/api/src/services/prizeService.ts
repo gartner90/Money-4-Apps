@@ -5,25 +5,27 @@ const prisma = new PrismaClient();
 export class PrizeService {
   // Get all prize positions
   async getAll() {
-    return prisma.weeklyPrizeConfig.findMany({
-      orderBy: { position: 'asc' },
-    });
+    const rows = await prisma.$queryRaw<{ position: number; pointsAwarded: number }[]>`
+      SELECT position, pointsAwarded FROM WeeklyPrizeConfig ORDER BY position ASC
+    `;
+    return rows;
   }
 
   // Create or update prize position
   async upsert(position: number, pointsAwarded: number) {
-    return prisma.weeklyPrizeConfig.upsert({
-      where: { position },
-      update: { pointsAwarded },
-      create: { position, pointsAwarded },
-    });
+    await prisma.$executeRaw`
+      INSERT INTO WeeklyPrizeConfig (position, pointsAwarded)
+      VALUES (${position}, ${pointsAwarded})
+      ON DUPLICATE KEY UPDATE pointsAwarded = ${pointsAwarded}
+    `;
+    return { position, pointsAwarded };
   }
 
   // Delete prize position
   async delete(position: number) {
-    return prisma.weeklyPrizeConfig.delete({
-      where: { position },
-    });
+    await prisma.$executeRaw`
+      DELETE FROM WeeklyPrizeConfig WHERE position = ${position}
+    `;
   }
 
   // Assign prizes for a week (run at weekly settlement)

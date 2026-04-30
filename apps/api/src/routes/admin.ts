@@ -2,7 +2,10 @@ import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { PrismaClient } from '@prisma/client';
 import { adminService } from '../services/adminService';
+
+const prisma = new PrismaClient();
 import { withdrawalService } from '../services/withdrawalService';
 import { prizeService } from '../services/prizeService';
 import { settingsService } from '../services/settingsService';
@@ -69,6 +72,7 @@ router.get(
       ...user,
       id: user.id.toString(),
       totalPaidPoints: user.totalPaidPoints.toString(),
+      referredByUserId: user.referredByUserId ? user.referredByUserId.toString() : null,
     }));
 
     res.status(200).json({
@@ -355,6 +359,73 @@ router.get(
   })
 );
 
+// ===== WITHDRAWAL METHODS =====
+router.get(
+  '/withdrawal-methods',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const methods = await prisma.$queryRaw<any[]>`
+      SELECT id, name, label, description, isActive FROM WithdrawalMethod ORDER BY id ASC
+    `;
+    res.status(200).json(methods);
+  })
+);
+
+router.post(
+  '/withdrawal-methods',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const { name, label, description } = req.body;
+    if (!name) return res.status(400).json({ message: 'Name is required' });
+    await prisma.$executeRaw`
+      INSERT INTO WithdrawalMethod (name, label, description, isActive) VALUES (${name}, ${label ?? null}, ${description ?? null}, true)
+    `;
+    const [method] = await prisma.$queryRaw<any[]>`
+      SELECT id, name, label, description, isActive FROM WithdrawalMethod ORDER BY id DESC LIMIT 1
+    `;
+    res.status(201).json(method);
+  })
+);
+
+router.put(
+  '/withdrawal-methods/:id',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const id = parseInt(req.params.id);
+    const { name, label, description, isActive } = req.body;
+    if (name !== undefined) {
+      await prisma.$executeRaw`UPDATE WithdrawalMethod SET name = ${name} WHERE id = ${id}`;
+    }
+    if (label !== undefined) {
+      await prisma.$executeRaw`UPDATE WithdrawalMethod SET label = ${label} WHERE id = ${id}`;
+    }
+    if (description !== undefined) {
+      await prisma.$executeRaw`UPDATE WithdrawalMethod SET description = ${description} WHERE id = ${id}`;
+    }
+    if (isActive !== undefined) {
+      await prisma.$executeRaw`UPDATE WithdrawalMethod SET isActive = ${isActive} WHERE id = ${id}`;
+    }
+    const [method] = await prisma.$queryRaw<any[]>`
+      SELECT id, name, label, description, isActive FROM WithdrawalMethod WHERE id = ${id} LIMIT 1
+    `;
+    res.status(200).json(method);
+  })
+);
+
+router.delete(
+  '/withdrawal-methods/:id',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const id = parseInt(req.params.id);
+    await prisma.$executeRaw`DELETE FROM WithdrawalMethod WHERE id = ${id}`;
+    res.status(204).send();
+  })
+);
+
 // ===== WITHDRAWALS =====
 router.get(
   '/withdrawals',
@@ -366,7 +437,14 @@ router.get(
     const status = req.query.status as string | undefined;
 
     const result = await adminService.getWithdrawals({ page, limit, status });
-    res.status(200).json(result);
+    const withdrawals = result.withdrawals.map((w: any) => ({
+      ...w,
+      id: w.id.toString(),
+      userId: w.userId.toString(),
+      processedBy: w.processedBy ? w.processedBy.toString() : null,
+      user: w.user ? { ...w.user, id: w.user.id.toString() } : null,
+    }));
+    res.status(200).json({ ...result, withdrawals });
   })
 );
 
@@ -378,7 +456,12 @@ router.post(
     const withdrawalId = parseInt(req.params.id);
 
     const approved = await withdrawalService.approveWithdrawal(withdrawalId, req.userId!);
-    res.status(200).json(approved);
+    res.status(200).json({
+      ...approved,
+      id: approved.id.toString(),
+      userId: approved.userId.toString(),
+      processedBy: approved.processedBy ? approved.processedBy.toString() : null,
+    });
   })
 );
 
@@ -391,7 +474,123 @@ router.post(
     const { reason } = req.body;
 
     const rejected = await withdrawalService.rejectWithdrawal(withdrawalId, reason, req.userId!);
-    res.status(200).json(rejected);
+    res.status(200).json({
+      ...rejected,
+      id: rejected.id.toString(),
+      userId: rejected.userId.toString(),
+      processedBy: rejected.processedBy ? rejected.processedBy.toString() : null,
+    });
+  })
+);
+
+// ===== SUPPORT TICKETS =====
+router.get(
+  '/support',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const page = req.query.page ? parseInt(req.query.page as string) : 1;
+    const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
+    const status = req.query.status as string | undefined;
+    const skip = (page - 1) * limit;
+
+    const where: any = {};
+    if (status) where.status = status;
+
+    const [tickets, total] = await Promise.all([
+      prisma.supportTicket.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+        include: { user: { select: { id: true, fullName: true } } },
+      }),
+      prisma.supportTicket.count({ where }),
+    ]);
+
+    const result = tickets.map((t: any) => ({
+      ...t,
+      id: t.id.toString(),
+      userId: t.userId?.toString(),
+      user: t.user ? { ...t.user, id: t.user.id.toString() } : null,
+    }));
+
+    res.json({ tickets: result, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+  })
+);
+
+router.get(
+  '/support/:id',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const ticketId = BigInt(req.params.id);
+    const ticket = await prisma.supportTicket.findUnique({
+      where: { id: ticketId },
+      include: { user: { select: { id: true, fullName: true, email: true } } },
+    });
+    if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
+
+    const replies = await prisma.$queryRaw<any[]>`
+      SELECT r.id, r.ticketId, r.isAdmin, r.body, r.createdAt, u.fullName as authorName
+      FROM SupportTicketReply r
+      LEFT JOIN User u ON r.userId = u.id
+      WHERE r.ticketId = ${ticketId}
+      ORDER BY r.createdAt ASC
+    `;
+
+    res.json({
+      ...ticket,
+      id: ticket.id.toString(),
+      userId: ticket.userId?.toString(),
+      user: ticket.user ? { ...ticket.user, id: ticket.user.id.toString() } : null,
+      replies: replies.map((r) => ({ ...r, id: r.id.toString(), ticketId: r.ticketId.toString() })),
+    });
+  })
+);
+
+router.post(
+  '/support/:id/reply',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const ticketId = BigInt(req.params.id);
+    const { body } = req.body;
+    if (!body) return res.status(400).json({ message: 'Body is required' });
+
+    const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
+    if (!ticket) return res.status(404).json({ message: 'Ticket not found' });
+
+    await prisma.$executeRaw`
+      INSERT INTO SupportTicketReply (ticketId, userId, isAdmin, body)
+      VALUES (${ticketId}, ${BigInt(req.userId!)}, true, ${body})
+    `;
+
+    await prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: { status: 'in_progress' },
+    });
+
+    res.status(201).json({ message: 'Reply sent' });
+  })
+);
+
+router.put(
+  '/support/:id/status',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const ticketId = BigInt(req.params.id);
+    const { status } = req.body;
+    if (!['open', 'in_progress', 'closed'].includes(status))
+      return res.status(400).json({ message: 'Invalid status' });
+
+    const ticket = await prisma.supportTicket.update({
+      where: { id: ticketId },
+      data: { status },
+    });
+
+    res.json({ ...ticket, id: ticket.id.toString(), userId: ticket.userId?.toString() });
   })
 );
 
