@@ -43,7 +43,21 @@
       "Bash(node -e ' *)",
       "Bash(node --input-type=module -e ' *)",
       "Bash(node seed-demo.js)",
-      "Bash(npx prisma *)"
+      "Bash(npx prisma *)",
+      "Bash(curl -s -X POST http://localhost:4001/api/v1/auth/login -H 'Content-Type: application/json' -d '{ *)",
+      "Bash(curl -X POST http://localhost:4000/api/v1/admin/clean-points-data -H 'Content-Type: application/json' -H 'Authorization: Bearer test')",
+      "Bash(findstr :4001)",
+      "Bash(taskkill /PID 38444 /F)",
+      "Bash(npm run *)",
+      "Bash(curl -s http://localhost:4001/api/v1/health)",
+      "PowerShell($connection = Get-NetTCPConnection -LocalPort 4001 -ErrorAction SilentlyContinue; if \\($connection\\) { $process = Get-Process -Id $connection.OwningProcess -ErrorAction SilentlyContinue; if \\($process\\) { Stop-Process -Id $connection.OwningProcess -Force; Write-Host \"Killed process $\\($connection.OwningProcess\\)\" } })",
+      "Bash(PORT=4001 npm run dev)",
+      "Bash(cat C:\\\\\\\\Users\\\\\\\\cgcre\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\C--Users-cgcre-OneDrive-Documenten-dev-Money4Apps-app\\\\\\\\2e052163-db08-40fc-8609-04e1b53473d9\\\\\\\\tasks\\\\\\\\b1z9g9r5x.output)",
+      "Bash(curl -X POST http://localhost:4001/api/v1/admin/process-daily-streak -H \"Authorization: Bearer test\")",
+      "Bash(cat C:\\\\\\\\Users\\\\\\\\cgcre\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\C--Users-cgcre-OneDrive-Documenten-dev-Money4Apps-app\\\\\\\\2e052163-db08-40fc-8609-04e1b53473d9\\\\\\\\tasks\\\\\\\\bkd87jzxr.output)",
+      "Bash(curl -s \"http://localhost:4001/api/v1/points/transactions?page=1&limit=5\" -H \"Authorization: Bearer test\")",
+      "Bash(cat C:\\\\\\\\Users\\\\\\\\cgcre\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\C--Users-cgcre-OneDrive-Documenten-dev-Money4Apps-app\\\\\\\\2e052163-db08-40fc-8609-04e1b53473d9\\\\\\\\tasks\\\\\\\\bwxnompar.output)",
+      "Bash(curl -X POST http://localhost:4001/api/v1/admin/seed-test-data/257/1000 -H \"Authorization: Bearer test\")"
     ]
   }
 }

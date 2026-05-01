@@ -18,6 +18,7 @@ interface AuthContextType {
   register: (email: string, fullName: string, password: string, refCode?: string, referredByUserId?: BigInt) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
+  updateUserData: (userData: Partial<AuthUser>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -89,7 +90,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data);
       localStorage.setItem('authUser', JSON.stringify(data));
     } catch {
-      logout();
+      // Don't logout on error, just silently fail
+      console.error('Failed to refresh user data');
+    }
+  };
+
+  const updateUserData = (userData: Partial<AuthUser>) => {
+    if (user) {
+      const updatedUser = { ...user, ...userData };
+      setUser(updatedUser);
+      localStorage.setItem('authUser', JSON.stringify(updatedUser));
     }
   };
 
@@ -103,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         register,
         logout,
         refreshUser,
+        updateUserData,
       }}
     >
       {children}

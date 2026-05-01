@@ -34,6 +34,7 @@ model User {
   passwordResets        PasswordReset[]
   appUserProgress       AppUserProgress[]
   pointTransactions     PointTransaction[]
+  sourcePointTransactions PointTransaction[] @relation("PointTransactionSource")
   dailyStreaks          DailyStreak[]
   weeklySettlements     WeeklySettlement[]
   withdrawalRequests    WithdrawalRequest[]
@@ -123,6 +124,8 @@ model PointTransaction {
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   appId               BigInt?
   app                 App?     @relation(fields: [appId], references: [id])
+  sourceUserId        BigInt?  // For referral commissions, the user who earned the points
+  sourceUser          User?    @relation("PointTransactionSource", fields: [sourceUserId], references: [id], onDelete: SetNull)
   amount              Int
   status              String   @db.VarChar(30)
   kind                String   @db.VarChar(30)

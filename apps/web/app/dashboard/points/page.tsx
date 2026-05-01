@@ -12,6 +12,7 @@ interface Transaction {
   kind: string;
   appId: number | null;
   app?: { name: string };
+  sourceUser?: { fullName: string };
   createdAt: string;
 }
 
@@ -106,11 +107,15 @@ export default function PointsPage() {
         {/* Header */}
         <div className="mb-8 flex items-start justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-text-primary mb-2">My Points</h1>
+            <h1 className="text-2xl md:text-3xl font-bold text-text-primary mb-2">My Points</h1>
             <p className="text-text-secondary">View your transaction history</p>
           </div>
           <button
-            onClick={() => { fetchDailyStats(); fetchTransactions(); }}
+            onClick={() => {
+              fetchDailyStats();
+              fetchTransactions();
+              window.dispatchEvent(new Event('refreshBalance'));
+            }}
             disabled={loading}
             className="p-2 bg-bg-elevated border border-surface-accent rounded-lg text-text-secondary hover:text-brand-500 hover:border-brand-500 transition-colors disabled:opacity-50"
             title="Refresh"
@@ -260,7 +265,9 @@ export default function PointsPage() {
                       </td>
                       <td className="px-6 py-4 text-sm text-text-primary">{getKindLabel(tx.kind)}</td>
                       <td className="px-6 py-4 text-sm font-semibold text-text-primary">{tx.amount.toLocaleString()}</td>
-                      <td className="px-6 py-4 text-sm text-text-secondary">{tx.app?.name || '—'}</td>
+                      <td className="px-6 py-4 text-sm text-text-secondary">
+                        {tx.kind === 'referral_commission' ? tx.sourceUser?.fullName : tx.app?.name || '—'}
+                      </td>
                       <td className={`px-6 py-4 text-sm font-semibold capitalize ${getStatusColor(tx.status)}`}>
                         {tx.status}
                       </td>

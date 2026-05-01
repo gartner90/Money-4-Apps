@@ -41,26 +41,6 @@ export class WithdrawalService {
       };
     }
 
-    // Check if streak completed this week
-    const weekStart = this.getWeekStart();
-    const weekEnd = new Date(weekStart);
-    weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
-
-    const settlement = await prisma.weeklySettlement.findFirst({
-      where: {
-        userId,
-        weekStart,
-      },
-    });
-
-    if (!settlement?.streakComplete) {
-      throw {
-        status: 422,
-        message: 'Streak not completed this week',
-        code: 'STREAK_NOT_COMPLETED',
-      };
-    }
-
     // Verify method exists
     const methods = await prisma.$queryRaw<{ id: number }[]>`
       SELECT id FROM WithdrawalMethod WHERE id = ${methodId} AND isActive = true LIMIT 1
@@ -231,18 +211,6 @@ export class WithdrawalService {
     `;
   }
 
-  // Private helpers
-  private getWeekStart(date?: Date): Date {
-    const d = date ? new Date(date) : new Date();
-    d.setUTCHours(d.getUTCHours() - 5); // Colombia timezone
-
-    const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(d.setDate(diff));
-    monday.setUTCHours(0, 0, 0, 0);
-
-    return monday;
-  }
 }
 
 export const withdrawalService = new WithdrawalService();

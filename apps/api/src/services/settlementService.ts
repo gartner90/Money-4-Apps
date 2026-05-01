@@ -8,11 +8,10 @@ export class SettlementService {
   async processWeeklySettlement(weekStart: Date) {
     const settings = await settingsService.getAll();
 
-    // Get all users with completed streaks this week
+    // Get all users for weekly settlement
     const settlements = await prisma.weeklySettlement.findMany({
       where: {
         weekStart,
-        streakComplete: true,
       },
       include: {
         user: true,
@@ -20,10 +19,10 @@ export class SettlementService {
     });
 
     console.log(`📊 Processing weekly settlement for week starting ${weekStart.toISOString()}`);
-    console.log(`👥 ${settlements.length} users with completed streaks`);
+    console.log(`👥 ${settlements.length} users`);
 
     for (const settlement of settlements) {
-      // Get user's earned points this week (excluding pending/lost)
+      // Get user's earned points this week (excluding pending/lost, excluding commissions)
       const userEarned = await prisma.pointTransaction.aggregate({
         where: {
           userId: settlement.userId,
@@ -45,67 +44,14 @@ export class SettlementService {
         },
       });
 
-      // Process referral commissions
-      await this.processReferralCommissions(settlement.userId, earnedAmount, weekStart, settings);
+      // Note: Affiliate commissions are now processed daily in pointService.processDailyStreak()
+      // when both the user and their referrer(s) complete their daily streaks on the same day
     }
 
     console.log('✅ Weekly settlement completed');
   }
 
-  // Process referral commissions
-  private async processReferralCommissions(
-    userId: number,
-    earnedAmount: number,
-    weekStart: Date,
-    settings: any
-  ) {
-    // Get referrer (if this user was referred)
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { referredByUserId: true },
-    });
-
-    if (!user?.referredByUserId) return;
-
-    const referrerId = user.referredByUserId;
-
-    // Level 1: Direct referrer gets 30%
-    const level1Commission = Math.floor(earnedAmount * (settings.level1Percent / 100));
-
-    await prisma.pointTransaction.create({
-      data: {
-        userId: referrerId,
-        appId: null,
-        amount: level1Commission,
-        status: 'earned',
-        kind: 'referral_commission',
-        weekStart,
-      },
-    });
-
-    // Level 2: Referrer's referrer gets 10%
-    const referrer = await prisma.user.findUnique({
-      where: { id: referrerId },
-      select: { referredByUserId: true },
-    });
-
-    if (referrer?.referredByUserId) {
-      const level2Commission = Math.floor(earnedAmount * (settings.level2Percent / 100));
-
-      await prisma.pointTransaction.create({
-        data: {
-          userId: referrer.referredByUserId,
-          appId: null,
-          amount: level2Commission,
-          status: 'earned',
-          kind: 'referral_commission',
-          weekStart,
-        },
-      });
-    }
-  }
-
-  // Get week start (Monday in Colombia timezone)
+// Get week start (Monday in Colombia timezone)
   private getWeekStart(date?: Date): Date {
     const d = date ? new Date(date) : new Date();
     d.setUTCHours(d.getUTCHours() - 5); // Colombia timezone

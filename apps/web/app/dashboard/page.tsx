@@ -48,7 +48,7 @@ export default function DashboardPage() {
           <div className="space-y-8">
             {/* Welcome Section */}
             <div>
-              <h1 className="text-4xl font-bold text-text-primary mb-2">Welcome, {user.fullName}!</h1>
+              <h1 className="text-2xl md:text-4xl font-bold text-text-primary mb-2">Welcome, {user.fullName}!</h1>
               <p className="text-text-secondary">{user.email}</p>
             </div>
 

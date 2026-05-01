@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Button from '@/components/Button';
 import { axiosInstance } from '@/lib/axios';
+import { AlertCircle, CheckCircle } from 'lucide-react';
 
 interface WithdrawalMethod {
   id: number;
@@ -50,6 +51,7 @@ export default function WithdrawalsPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [showModal, setShowModal] = useState(false);
+  const [minWithdrawalPoints, setMinWithdrawalPoints] = useState(100);
   const [formData, setFormData] = useState({
     methodId: '',
     amountPoints: '',
@@ -63,16 +65,18 @@ export default function WithdrawalsPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [balanceRes, methodsRes, withdrawalsRes] = await Promise.all([
+      const [balanceRes, methodsRes, withdrawalsRes, settingsRes] = await Promise.all([
         axiosInstance.get<BalanceData>('/api/v1/points/balance'),
         axiosInstance.get<WithdrawalMethod[]>('/api/v1/withdrawals/methods'),
         axiosInstance.get<WithdrawalsResponse>('/api/v1/withdrawals', { params: { page, limit: 10 } }),
+        axiosInstance.get<{ minWithdrawalPoints: number }>('/api/v1/points/settings'),
       ]);
 
       setBalance(balanceRes.data);
       setMethods(methodsRes.data);
       setWithdrawals(withdrawalsRes.data.withdrawals);
       setTotalPages(withdrawalsRes.data.pagination.pages);
+      setMinWithdrawalPoints(settingsRes.data.minWithdrawalPoints);
       setError(null);
     } catch (err: any) {
       console.error('Error fetching data:', err);
@@ -148,7 +152,7 @@ export default function WithdrawalsPage() {
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-text-primary mb-2">Withdrawals</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-text-primary mb-2">Withdrawals</h1>
           <p className="text-text-secondary">Request or view your withdrawal history</p>
         </div>
 
@@ -161,16 +165,40 @@ export default function WithdrawalsPage() {
           </div>
         )}
 
+        {/* Minimum Withdrawal Info */}
+        <div className="bg-blue-900 bg-opacity-20 border border-blue-700 rounded-lg p-4 mb-6 flex items-start gap-3">
+          <AlertCircle size={20} className="text-blue-400 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-blue-300 font-semibold">Minimum Withdrawal</p>
+            <p className="text-blue-300 text-sm mt-1">
+              You need at least <span className="font-bold">{minWithdrawalPoints.toLocaleString()} points</span> to request a withdrawal.
+              {balance && balance.earned < minWithdrawalPoints && (
+                <span className="block mt-1 text-blue-400">
+                  You need {(minWithdrawalPoints - balance.earned).toLocaleString()} more points to be eligible.
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
         {/* Messages */}
         {error && (
-          <div className="bg-red-900 bg-opacity-20 border border-red-700 rounded-lg p-4 text-red-300 mb-6">
-            {error}
+          <div className="bg-red-900 bg-opacity-20 border border-red-700 rounded-lg p-4 mb-6 flex items-start gap-3">
+            <AlertCircle size={20} className="text-red-400 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-red-300 font-semibold">Error</p>
+              <p className="text-red-300 text-sm mt-1">{error}</p>
+            </div>
           </div>
         )}
 
         {success && (
-          <div className="bg-emerald-900 bg-opacity-20 border border-emerald-700 rounded-lg p-4 text-emerald-300 mb-6">
-            {success}
+          <div className="bg-emerald-900 bg-opacity-20 border border-emerald-700 rounded-lg p-4 mb-6 flex items-start gap-3">
+            <CheckCircle size={20} className="text-emerald-400 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-emerald-300 font-semibold">Success</p>
+              <p className="text-emerald-300 text-sm mt-1">{success}</p>
+            </div>
           </div>
         )}
 

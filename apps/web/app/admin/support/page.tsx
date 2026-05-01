@@ -109,7 +109,7 @@ export default function AdminSupportPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-text-primary mb-1">Support Tickets</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-text-primary mb-1">Support Tickets</h1>
           <p className="text-text-secondary">Manage and respond to user tickets</p>
         </div>
         <select
@@ -135,6 +135,7 @@ export default function AdminSupportPage() {
         </div>
       ) : (
         <div className="bg-bg-elevated rounded-xl border border-surface-accent overflow-hidden">
+          <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-bg-base">
               <tr>
@@ -162,6 +163,7 @@ export default function AdminSupportPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

@@ -28,10 +28,9 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
-    const ref = searchParams.get('ref');
-    if (ref) {
-      setReferralCode(ref);
-      setReferredById(ref);
+    const id = searchParams.get('id');
+    if (id) {
+      setReferredById(id);
     }
   }, [searchParams]);
 

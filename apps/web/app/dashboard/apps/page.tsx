@@ -100,7 +100,7 @@ export default function AppsPage() {
         {/* Header */}
         <div className="mb-8 flex items-start justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-text-primary mb-2">Available Apps</h1>
+            <h1 className="text-2xl md:text-3xl font-bold text-text-primary mb-2">Available Apps</h1>
             <p className="text-text-secondary">Earn points by downloading and using these apps</p>
           </div>
           <button

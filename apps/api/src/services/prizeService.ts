@@ -55,20 +55,6 @@ export class PrizeService {
       const prize = prizes[i];
       const user = ranking[i];
 
-      // Verify user completed streak this week
-      const settlement = await prisma.weeklySettlement.findUnique({
-        where: {
-          userId_weekStart: {
-            userId: user.userId,
-            weekStart,
-          },
-        },
-      });
-
-      if (!settlement?.streakComplete) {
-        continue; // Skip if streak not completed
-      }
-
       // Create prize transaction
       const prizeTransaction = await prisma.pointTransaction.create({
         data: {

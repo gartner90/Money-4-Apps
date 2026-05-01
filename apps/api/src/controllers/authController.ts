@@ -34,6 +34,25 @@ const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1),
 });
 
+const updateProfileSchema = z.object({
+  fullName: z.string().min(1).max(120).optional(),
+  email: z.string().email('Invalid email format').max(190).optional(),
+  currentPassword: z.string().optional(),
+  newPassword: z.string().min(8).optional(),
+}).refine(
+  (data) => {
+    // If newPassword is provided, currentPassword must also be provided
+    if (data.newPassword && !data.currentPassword) {
+      return false;
+    }
+    return true;
+  },
+  {
+    message: 'Current password is required to change password',
+    path: ['currentPassword'],
+  }
+);
+
 export class AuthController {
   async register(req: AuthenticatedRequest, res: Response) {
     const validatedData = registerSchema.parse(req.body);
@@ -109,6 +128,16 @@ export class AuthController {
     }
 
     res.status(200).json(user);
+  }
+
+  async updateProfile(req: AuthenticatedRequest, res: Response) {
+    if (!req.userId) {
+      throw { status: 401, message: 'Unauthorized', code: 'UNAUTHORIZED' };
+    }
+
+    const validatedData = updateProfileSchema.parse(req.body);
+    const result = await authService.updateProfile(req.userId, validatedData);
+    res.status(200).json(result);
   }
 }
 

@@ -1,8 +1,11 @@
 import { Router } from 'express';
+import { PrismaClient } from '@prisma/client';
 import { pointService } from '../services/pointService';
 import { settingsService } from '../services/settingsService';
 import { authMiddleware } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
+
+const prisma = new PrismaClient();
 
 const router = Router();
 
@@ -38,6 +41,7 @@ router.get(
       id: t.id.toString(),
       userId: t.userId.toString(),
       appId: t.appId ? t.appId.toString() : null,
+      sourceUserId: t.sourceUserId ? t.sourceUserId.toString() : null,
       sourceTransactionId: t.sourceTransactionId ? t.sourceTransactionId.toString() : null,
       withdrawalRequestId: t.withdrawalRequestId ? t.withdrawalRequestId.toString() : null,
     }));
@@ -55,6 +59,32 @@ router.get(
       dailyStreakMin: settings.dailyStreakMin,
       pointValueUsd: settings.pointValueUsd,
       minWithdrawalPoints: settings.minWithdrawalPoints,
+    });
+  })
+);
+
+// Get today's streak status for current user
+router.get(
+  '/streak-status',
+  authMiddleware,
+  asyncHandler(async (req, res) => {
+    const userId = parseInt(req.userId!);
+
+    // Get daily streak minimum
+    const dailyMinSetting = await prisma.setting.findUnique({
+      where: { key: 'dailyStreakMin' },
+    });
+    const dailyStreakMin = parseInt(dailyMinSetting?.value || '20');
+
+    // Get today's points in Colombia time
+    const todayPoints = await pointService.getTodayPoints(userId);
+    const streakMet = todayPoints >= dailyStreakMin;
+
+    res.status(200).json({
+      streakMet,
+      todayPoints,
+      dailyStreakMin,
+      pointsNeeded: Math.max(0, dailyStreakMin - todayPoints),
     });
   })
 );

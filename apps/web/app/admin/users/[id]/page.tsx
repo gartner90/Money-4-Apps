@@ -26,6 +26,26 @@ interface User {
   };
 }
 
+interface Transaction {
+  id: number;
+  amount: number;
+  status: string;
+  kind: string;
+  appId: number | null;
+  app?: { name: string };
+  createdAt: string;
+}
+
+interface TransactionsResponse {
+  transactions: Transaction[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
 export default function UserDetailsPage() {
   const params = useParams();
   const router = useRouter();
@@ -39,6 +59,14 @@ export default function UserDetailsPage() {
   const [adminLoading, setAdminLoading] = useState(false);
   const [showAdminConfirm, setShowAdminConfirm] = useState(false);
   const [referrerName, setReferrerName] = useState<string | null>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [transactionsLoading, setTransactionsLoading] = useState(true);
+  const [transactionsPage, setTransactionsPage] = useState(1);
+  const [transactionsTotalPages, setTransactionsTotalPages] = useState(1);
+  const [showTransactions, setShowTransactions] = useState(false);
+  const [todayPoints, setTodayPoints] = useState(0);
+  const [dailyStreakMin, setDailyStreakMin] = useState(20);
+  const [dailyStatsLoading, setDailyStatsLoading] = useState(true);
   const [alert, setAlert] = useState<{ isOpen: boolean; title: string; message: string; type: 'success' | 'error' | 'info' }>({
     isOpen: false,
     title: '',
@@ -63,6 +91,20 @@ export default function UserDetailsPage() {
             console.error('Error fetching referrer:', err);
           }
         }
+
+        // Fetch daily stats
+        try {
+          const [balanceRes, settingsRes] = await Promise.all([
+            axiosInstance.get(`/api/v1/admin/users/${params.id}/today-points`),
+            axiosInstance.get('/api/v1/points/settings'),
+          ]);
+          setTodayPoints(balanceRes.data.todayPoints || 0);
+          setDailyStreakMin(settingsRes.data.dailyStreakMin || 20);
+        } catch (err) {
+          console.error('Error fetching daily stats:', err);
+        } finally {
+          setDailyStatsLoading(false);
+        }
       } catch (err: any) {
         console.error('Error fetching user:', err);
         setError(err.response?.data?.message || 'Failed to load user');
@@ -73,6 +115,28 @@ export default function UserDetailsPage() {
 
     fetchUser();
   }, [params.id]);
+
+  const fetchTransactions = async (page: number) => {
+    try {
+      setTransactionsLoading(true);
+      const response = await axiosInstance.get<TransactionsResponse>(
+        `/api/v1/admin/users/${params.id}/transactions`,
+        { params: { page, limit: 20 } }
+      );
+      setTransactions(response.data.transactions);
+      setTransactionsTotalPages(response.data.pagination.pages);
+    } catch (err) {
+      console.error('Error fetching transactions:', err);
+    } finally {
+      setTransactionsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showTransactions) {
+      fetchTransactions(transactionsPage);
+    }
+  }, [transactionsPage, showTransactions, params.id]);
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,6 +192,32 @@ export default function UserDetailsPage() {
     } finally {
       setAdminLoading(false);
     }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'earned':
+        return 'text-emerald-400';
+      case 'pending':
+        return 'text-yellow-400';
+      case 'lost':
+        return 'text-red-400';
+      case 'paid':
+        return 'text-blue-400';
+      default:
+        return 'text-text-secondary';
+    }
+  };
+
+  const getKindLabel = (kind: string) => {
+    const labels: Record<string, string> = {
+      app_reward: 'App Reward',
+      referral_commission: 'Referral Commission',
+      prize: 'Prize',
+      bonus: 'Bonus',
+      streak_penalty: 'Streak Penalty',
+    };
+    return labels[kind] || kind;
   };
 
   if (loading) {
@@ -320,9 +410,141 @@ export default function UserDetailsPage() {
               <p className="text-xs text-text-muted mb-1">Withdrawal Requests</p>
               <p className="text-sm font-semibold text-text-primary">{user._count?.withdrawalRequests || 0}</p>
             </div>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setShowTransactions(!showTransactions);
+                if (!showTransactions) {
+                  setTransactionsPage(1);
+                }
+              }}
+              className="w-full mt-4"
+            >
+              {showTransactions ? 'Hide Transactions' : 'View Transactions'}
+            </Button>
           </div>
         </div>
+
+        {/* Daily Streak Progress */}
+        {!dailyStatsLoading && (
+          <div className="bg-bg-elevated rounded-lg p-6 border border-surface-accent">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h2 className="text-sm font-semibold text-text-primary">Daily Streak Progress</h2>
+                <p className="text-xs text-text-secondary mt-0.5">
+                  {todayPoints >= dailyStreakMin
+                    ? '✅ Daily goal reached!'
+                    : `${dailyStreakMin - todayPoints} pts to go`}
+                </p>
+              </div>
+              <div className="text-right">
+                <span className="text-2xl font-bold text-text-primary">{todayPoints}</span>
+                <span className="text-sm text-text-secondary"> / {dailyStreakMin} pts</span>
+              </div>
+            </div>
+            <div className="w-full bg-bg-base rounded-full h-3 overflow-hidden">
+              <div
+                className={`h-3 rounded-full transition-all ${todayPoints >= dailyStreakMin ? 'bg-emerald-500' : 'bg-brand-500'}`}
+                style={{ width: `${Math.min(100, Math.round((todayPoints / dailyStreakMin) * 100))}%` }}
+              />
+            </div>
+            <div className="flex justify-between mt-1">
+              <span className="text-xs text-text-muted">0</span>
+              <span className="text-xs text-text-muted">{Math.min(100, Math.round((todayPoints / dailyStreakMin) * 100))}%</span>
+              <span className="text-xs text-text-muted">{dailyStreakMin}</span>
+            </div>
+            {todayPoints > dailyStreakMin && (
+              <p className="text-xs text-emerald-400 mt-2">+{todayPoints - dailyStreakMin} pts above goal</p>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Transactions Section */}
+      {showTransactions && (
+        <div className="bg-bg-elevated rounded-lg border border-surface-accent overflow-hidden">
+          <div className="px-6 py-4 border-b border-surface-accent">
+            <h2 className="text-lg font-bold text-text-primary">Transaction History</h2>
+          </div>
+
+          {transactionsLoading ? (
+            <div className="p-8 text-center">
+              <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-brand-500"></div>
+              <p className="mt-4 text-text-secondary">Loading transactions...</p>
+            </div>
+          ) : transactions.length === 0 ? (
+            <div className="p-8 text-center">
+              <p className="text-text-secondary">No transactions found</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="border-b border-surface-accent bg-bg-base">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-sm font-semibold text-text-primary">Date</th>
+                    <th className="px-6 py-3 text-left text-sm font-semibold text-text-primary">Type</th>
+                    <th className="px-6 py-3 text-left text-sm font-semibold text-text-primary">Amount</th>
+                    <th className="px-6 py-3 text-left text-sm font-semibold text-text-primary">App</th>
+                    <th className="px-6 py-3 text-left text-sm font-semibold text-text-primary">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {transactions.map((tx) => (
+                    <tr key={tx.id} className="border-b border-surface-accent hover:bg-bg-base transition-colors">
+                      <td className="px-6 py-4 text-sm text-text-secondary">
+                        {new Date(tx.createdAt).toLocaleDateString()} {new Date(tx.createdAt).toLocaleTimeString()}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-text-primary">{getKindLabel(tx.kind)}</td>
+                      <td className="px-6 py-4 text-sm font-semibold text-text-primary">{tx.amount.toLocaleString()}</td>
+                      <td className="px-6 py-4 text-sm text-text-secondary">{tx.app?.name || '—'}</td>
+                      <td className={`px-6 py-4 text-sm font-semibold capitalize ${getStatusColor(tx.status)}`}>
+                        {tx.status}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {!transactionsLoading && transactionsTotalPages > 1 && (
+            <div className="px-6 py-4 border-t border-surface-accent flex justify-center gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setTransactionsPage(Math.max(1, transactionsPage - 1))}
+                disabled={transactionsPage === 1}
+                className="text-xs"
+              >
+                Previous
+              </Button>
+              <div className="flex items-center gap-1">
+                {Array.from({ length: transactionsTotalPages }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setTransactionsPage(p)}
+                    className={`px-2 py-1 rounded text-xs ${
+                      transactionsPage === p
+                        ? 'bg-brand-500 text-white'
+                        : 'bg-bg-base border border-surface-accent text-text-primary hover:border-brand-500'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="secondary"
+                onClick={() => setTransactionsPage(Math.min(transactionsTotalPages, transactionsPage + 1))}
+                disabled={transactionsPage === transactionsTotalPages}
+                className="text-xs"
+              >
+                Next
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

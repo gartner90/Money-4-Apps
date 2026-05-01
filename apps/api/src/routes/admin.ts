@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { PrismaClient } from '@prisma/client';
 import { adminService } from '../services/adminService';
+import { pointService } from '../services/pointService';
 
 const prisma = new PrismaClient();
 import { withdrawalService } from '../services/withdrawalService';
@@ -149,6 +150,71 @@ router.put(
         id: user.id.toString(),
       }
     });
+  })
+);
+
+router.get(
+  '/users/:id/transactions',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const userId = BigInt(req.params.id);
+    const page = req.query.page ? parseInt(req.query.page as string) : 1;
+    const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
+
+    const [transactions, total] = await Promise.all([
+      prisma.pointTransaction.findMany({
+        where: { userId },
+        include: { app: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.pointTransaction.count({ where: { userId } }),
+    ]);
+
+    res.status(200).json({
+      transactions,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+      },
+    });
+  })
+);
+
+router.get(
+  '/users/:id/today-points',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const userId = parseInt(req.params.id);
+
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+
+    const tomorrow = new Date(today);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+
+    const transactions = await prisma.pointTransaction.findMany({
+      where: {
+        userId: BigInt(userId),
+        createdAt: {
+          gte: today,
+          lt: tomorrow,
+        },
+        kind: {
+          not: 'streak_penalty',
+        },
+      },
+      select: { amount: true },
+    });
+
+    const todayPoints = transactions.reduce((sum, t) => sum + Math.max(0, t.amount), 0);
+
+    res.status(200).json({ todayPoints });
   })
 );
 
@@ -591,6 +657,72 @@ router.put(
     });
 
     res.json({ ...ticket, id: ticket.id.toString(), userId: ticket.userId?.toString() });
+  })
+);
+
+// Process daily streak (for testing only) - processes TODAY's data instead of yesterday's
+router.post(
+  '/process-daily-streak',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    await pointService.processDailyStreak(true);
+    res.json({
+      message: 'Daily streak processing completed successfully (today)',
+    });
+  })
+);
+
+// Clean points and daily streak data (for testing only)
+router.post(
+  '/clean-points-data',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const deletedTransactions = await prisma.pointTransaction.deleteMany({});
+    const deletedStreaks = await prisma.dailyStreak.deleteMany({});
+
+    res.json({
+      message: 'Data cleaned successfully',
+      deletedTransactions: deletedTransactions.count,
+      deletedStreaks: deletedStreaks.count,
+    });
+  })
+);
+
+// Create test transactions for a user (for testing only)
+router.post(
+  '/seed-test-data/:userId/:amount',
+  authMiddleware,
+  adminMiddleware,
+  asyncHandler(async (req, res) => {
+    const userId = BigInt(req.params.userId);
+    const amount = parseInt(req.params.amount);
+
+    if (!amount || amount <= 0) {
+      return res.status(400).json({ message: 'Invalid amount' });
+    }
+
+    // Create a single transaction with the full amount
+    const transaction = await prisma.pointTransaction.create({
+      data: {
+        userId,
+        amount,
+        status: 'earned',
+        kind: 'app_reward',
+        weekStart: new Date(),
+      },
+    });
+
+    res.json({
+      message: `Created test transaction for user ${userId}`,
+      transaction: {
+        id: transaction.id.toString(),
+        userId: transaction.userId.toString(),
+        amount: transaction.amount,
+        status: transaction.status,
+      },
+    });
   })
 );
 

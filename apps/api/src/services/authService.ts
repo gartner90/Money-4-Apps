@@ -293,6 +293,82 @@ export class AuthService {
 
     return { message: 'Password reset successfully' };
   }
+
+  async updateProfile(userId: number, data: any): Promise<{ message: string; user: any }> {
+    const user = await prisma.user.findUnique({
+      where: { id: BigInt(userId) },
+    });
+
+    if (!user) {
+      throw { status: 404, message: 'User not found', code: 'USER_NOT_FOUND' };
+    }
+
+    const updateData: any = {};
+
+    // Update fullName if provided
+    if (data.fullName) {
+      updateData.fullName = data.fullName;
+    }
+
+    // Update email if provided
+    if (data.email && data.email !== user.email) {
+      // Check if new email is already taken
+      const existingUser = await prisma.user.findUnique({
+        where: { email: data.email },
+      });
+
+      if (existingUser) {
+        throw { status: 409, message: 'Email already registered', code: 'EMAIL_EXISTS' };
+      }
+
+      updateData.email = data.email;
+    }
+
+    // Update password if provided
+    if (data.newPassword) {
+      // Verify current password
+      const isValidPassword = await verifyPassword(data.currentPassword, user.passwordHash);
+
+      if (!isValidPassword) {
+        throw { status: 401, message: 'Invalid current password', code: 'INVALID_PASSWORD' };
+      }
+
+      // Validate new password strength
+      const passwordValidation = validatePasswordStrength(data.newPassword);
+      if (!passwordValidation.valid) {
+        throw {
+          status: 422,
+          message: passwordValidation.errors[0],
+          code: 'WEAK_PASSWORD',
+        };
+      }
+
+      // Hash new password
+      const passwordHash = await hashPassword(data.newPassword);
+      updateData.passwordHash = passwordHash;
+    }
+
+    // Update user
+    const updatedUser = await prisma.user.update({
+      where: { id: BigInt(userId) },
+      data: updateData,
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        isAdmin: true,
+        createdAt: true,
+      },
+    });
+
+    return {
+      message: 'Profile updated successfully',
+      user: {
+        ...updatedUser,
+        id: Number(updatedUser.id),
+      },
+    };
+  }
 }
 
 export const authService = new AuthService();

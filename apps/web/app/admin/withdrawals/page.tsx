@@ -121,7 +121,7 @@ export default function WithdrawalsPage() {
       />
 
       <div>
-        <h1 className="text-3xl font-bold text-text-primary mb-2">Withdrawal Requests</h1>
+        <h1 className="text-2xl md:text-3xl font-bold text-text-primary mb-2">Withdrawal Requests</h1>
         <p className="text-text-secondary">Review and approve user withdrawal requests</p>
       </div>
 

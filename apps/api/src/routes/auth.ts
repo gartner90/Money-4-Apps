@@ -22,5 +22,6 @@ router.post('/logout', asyncHandler((req, res) => authController.logout(req, res
 
 // Protected routes
 router.get('/me', authMiddleware, asyncHandler((req, res) => authController.me(req, res)));
+router.put('/profile', authMiddleware, asyncHandler((req, res) => authController.updateProfile(req, res)));
 
 export default router;
